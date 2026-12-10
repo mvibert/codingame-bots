@@ -1,11 +1,14 @@
 # codingame-bots
 
-Bots en Java pour les puzzles d'optimisation de [CodinGame](https://www.codingame.com).
+Bots en Java pour des puzzles d'optimisation et de bot programming de [CodinGame](https://www.codingame.com).
 
-| Puzzle | Score | Rang (au 9 décembre 2026) |
-|---|---|---|
-| [Mars Lander](https://www.codingame.com/multiplayer/optimization/mars-lander) | 2 261 litres de fuel restant | 468 / 8 894 |
-| [Code vs Zombies](https://www.codingame.com/multiplayer/optimization/code-vs-zombies) | 538 110 points | 105 / 26 053 |
+| Puzzle | Type | Résultat | Rang |
+|---|---|---|---|
+| [Mars Lander](https://www.codingame.com/multiplayer/optimization/mars-lander) | optimisation | 2 261 litres de fuel restant | 468 / 8 894 |
+| [Code vs Zombies](https://www.codingame.com/multiplayer/optimization/code-vs-zombies) | optimisation | 538 110 points | 105 / 26 053 |
+| [SnakeByte](https://www.codingame.com/multiplayer/bot-programming/winter-challenge-2026-snakebyte) (Winter Challenge 2026) | bot programming | ligue Gold (Bronze → Silver → Gold sans retouche) | 451 / 2 552, soit 5e de Gold |
+
+Rangs relevés le 10 décembre 2026.
 
 Chaque dossier contient le bot soumis (`Player.java`), ses versions précédentes et les outils de test.
 
@@ -62,7 +65,9 @@ Ash doit tuer tous les zombies en sauvant le plus d'humains possible. Un zombie 
 |---|---|
 | v2 : poursuite simple avec points de passage | 178 520 (rang 958) |
 | v4 : rabattage et combos | 538 110 (rang 105) |
-| actuelle : v4 + attraction des zombies pour protéger les humains | en validation lors de la rédaction |
+| actuelle (`Player.java`) : v4 + attraction des zombies pour protéger les humains | inférieur à 538 110 : la meilleure soumission reste la v4 |
+
+La version actuelle fait mieux que la v4 en local (+10 % en moyenne sur 9 graines), mais elle n'a pas battu la v4 sur les validateurs. Le meilleur score reste celui de `versions/Player_v4_combos.java`.
 
 **Testé et abandonné :**
 - Frapper en priorité le zombie qui va manger un humain : environ -15 % en local, parce que ça casse les regroupements.
@@ -88,6 +93,43 @@ SEED=3 java -cp ../build Referee play ../build 17 18   # une autre graine, certa
 ```
 
 La variance d'un passage à l'autre est forte : de 280 000 à 590 000 sur les 7 cartes les plus lourdes, selon la graine. Pour comparer deux variantes, il faut plusieurs graines (`SEED`).
+
+## SnakeByte (Winter Challenge 2026)
+
+Jeu à deux joueurs, chacun avec plusieurs snakebots sur une grille soumise à la gravité. Manger de l'énergie fait grandir un serpent, et le joueur qui a le plus de segments à la fin gagne. Le bot dispose de 50 ms par tour (1 000 ms au premier).
+
+**Moteur :** c'est un portage exact de l'[arbitre officiel](https://github.com/CodinGame/WinterChallenge2026-Exotec). Un tour enchaîne :
+1. les déplacements (un ordre de demi-tour est ignoré et le serpent continue tout droit) ;
+2. les repas ;
+3. les décapitations : une tête dans un mur ou dans un corps est détruite, et un serpent de 3 segments ou moins meurt ;
+4. les chutes : un serpent reste en place si l'un de ses segments repose sur un mur, de l'énergie ou un serpent déjà posé. Sinon il tombe, et il meurt s'il sort de la grille.
+
+Le moteur a été validé avec `tools/Replay.java` sur une partie complète : 198 tours rejoués, aucun écart avec l'arbitre.
+
+**Recherche :** pour chacun de mes serpents, une recherche en profondeur avec approfondissement itératif, sur 6 à 9 coups selon le temps disponible.
+- **Évaluation :** énergie mangée (plus tôt vaut mieux), mort (très pénalisée), têtes perdues, et distance à l'énergie la plus proche par un parcours en largeur.
+- **Ordre de planification :** mes serpents sont planifiés l'un après l'autre. Ceux déjà planifiés jouent leur premier coup, ce qui évite les collisions entre eux.
+- **Adversaires :** leurs serpents sont supposés continuer tout droit.
+
+**Leçons tirées des parties de test :**
+- **Démarrer le chronomètre à la réception de l'entrée du tour,** pas avant de la lire : sinon le temps d'attente de l'adversaire est décompté, et la recherche ne tourne jamais.
+- **Toujours calculer le premier niveau de recherche** (3 simulations), même en retard, pour garantir un coup qui évite la mort immédiate.
+- **Prévoir une large marge de temps en Java sur CodinGame.** Avec un budget de 25 ms, la mesure locale donnait 25 ms et CodinGame jusqu'à 47 ms (ramasse-miettes, machine partagée). Le budget est donc de 18 ms, et le pic observé de 34 ms. Le tableau de l'énergie est partagé entre les copies d'état et dupliqué seulement quand un serpent mange, pour produire moins d'objets temporaires.
+
+**Limites connues :** le bot ignore les intentions de l'adversaire. Il ne fait ni blocage, ni évitement des collisions tête contre tête, ni anticipation de l'énergie disputée. C'est le premier chantier pour passer en Legend.
+
+### Fichiers
+
+- `Player.java` : le bot soumis. Avec `DEBUG = true`, il écrit sur stderr la carte et l'entrée complète de chaque tour.
+- `tools/Replay.java` : rejoue le journal d'une partie de test (avec `DEBUG = true`) dans le moteur, signale les écarts avec l'arbitre et liste les morts.
+- `tools/cgtest.sh` : lance une partie de test sur CodinGame contre le boss ou un adversaire, avec une graine optionnelle, et enregistre le journal.
+
+```bash
+cd snakebyte
+mkdir -p build && javac -d build Player.java tools/Replay.java
+tools/cgtest.sh Player.java boss                   # une partie contre le boss -> last.log
+java -Dmoff=1 -Doff=1 -cp build Replay last.log    # vérifie le moteur (décalage d'un tour des sorties dans le journal)
+```
 
 ## Outils de test CodinGame
 
