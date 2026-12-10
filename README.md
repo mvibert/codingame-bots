@@ -111,26 +111,39 @@ Le moteur a été validé avec `tools/Replay.java` sur une partie complète : 19
 - **Ordre de planification :** mes serpents sont planifiés l'un après l'autre. Ceux déjà planifiés jouent leur premier coup, ce qui évite les collisions entre eux.
 - **Adversaires :** leurs serpents sont supposés continuer tout droit.
 
+**Essai non retenu : prédire les adversaires (`versions/Player_v2_greedy_opponents.java`).**
+- **Prédiction :** à chaque tour simulé, les autres serpents (adverses, ou les miens pas encore planifiés) suivent une politique gloutonne. Ils évitent murs et corps, puis se rapprochent de l'énergie, d'après un parcours en largeur multi-sources calculé une fois par tour.
+- **Prudence au premier coup :** quand la tête d'un adversaire peut rejoindre la mienne en deux tours, ses autres coups possibles sont aussi évalués. La valeur retenue mélange le cas prédit et le pire cas (`RISK` = 0,5).
+- **Pertes adverses :** les segments perdus par l'adversaire comptent dans l'évaluation.
+- **En local,** la v2 bat la v1 : sur 180 parties, 87 victoires, 51 défaites et 42 nuls, avec en moyenne 1,7 segment de plus. `RISK` = 0, 0,5 et 0,8 donnent des résultats à égalité, aux écarts aléatoires près.
+- **Contre le boss Gold sur CodinGame,** il n'y a pas de gain. Sur les 18 graines jouées normalement par les deux versions (sans refus de l'API ni boss hors délai), la v1 gagne 10 fois et la v2 9 fois. L'écart moyen de segments avec le boss est de +0,6 pour la v1 et de −2,0 pour la v2.
+- **Dans les défaites de la v2,** aucun serpent ne meurt : c'est le boss qui ramasse plus d'énergie. Hypothèse, non vérifiée : la prudence fait reculer la v2 devant l'énergie disputée. La v1 se laisse prendre en local, ce qui fausse l'arène. Prochain essai : `RISK` = 0, testé directement contre le boss.
+
 **Leçons tirées des parties de test :**
 - **Démarrer le chronomètre à la réception de l'entrée du tour,** pas avant de la lire : sinon le temps d'attente de l'adversaire est décompté, et la recherche ne tourne jamais.
 - **Toujours calculer le premier niveau de recherche** (3 simulations), même en retard, pour garantir un coup qui évite la mort immédiate.
 - **Prévoir une large marge de temps en Java sur CodinGame.** Avec un budget de 25 ms, la mesure locale donnait 25 ms et CodinGame jusqu'à 47 ms (ramasse-miettes, machine partagée). Le budget est donc de 18 ms, et le pic observé de 34 ms. Le tableau de l'énergie est partagé entre les copies d'état et dupliqué seulement quand un serpent mange, pour produire moins d'objets temporaires.
 
-**Limites connues :** le bot ignore les intentions de l'adversaire. Il ne fait ni blocage, ni évitement des collisions tête contre tête, ni anticipation de l'énergie disputée. C'est le premier chantier pour passer en Legend.
+**Limites connues :** le bot ignore les intentions de l'adversaire. Il ne fait ni blocage, ni évitement des collisions tête contre tête, ni anticipation de l'énergie disputée. La prédiction gloutonne de la v2 n'a pas suffi (voir plus haut).
 
 ### Fichiers
 
 - `Player.java` : le bot soumis. Avec `DEBUG = true`, il écrit sur stderr la carte et l'entrée complète de chaque tour.
 - `tools/Replay.java` : rejoue le journal d'une partie de test (avec `DEBUG = true`) dans le moteur, signale les écarts avec l'arbitre et liste les morts.
 - `tools/cgtest.sh` : lance une partie de test sur CodinGame contre le boss ou un adversaire, avec une graine optionnelle, et enregistre le journal.
+- `tools/Arena.java` : une arène locale. Le moteur du bot sert d'arbitre, et les cartes suivent le générateur officiel (ligue Gold), sans l'étape d'abaissement de l'île la plus basse. Chaque graine est jouée deux fois, côtés inversés.
+- `tools/arena.sh` : lance plusieurs JVM d'arène en parallèle et totalise les résultats. Au-delà de 4 JVM, la machine sature et des tours dépassent 50 ms. Le bilan local ne prédit pas toujours le résultat contre le boss : confirmer avec `tools/cgtest.sh`.
+- `versions/Player_v2_greedy_opponents.java` : l'essai de prédiction des adversaires, non retenu.
 
 ```bash
 cd snakebyte
-mkdir -p build && javac -d build Player.java tools/Replay.java
+mkdir -p build && javac -d build Player.java tools/Replay.java tools/Arena.java
+mkdir -p build/v1 build/v2 && javac -d build/v1 Player.java && javac -d build/v2 versions/Player_v2_greedy_opponents.java
+tools/arena.sh build/v2 build/v1 4 40              # 160 parties locales, v2 contre v1
 tools/cgtest.sh Player.java boss                   # une partie contre le boss -> last.log
 java -Dmoff=1 -Doff=1 -cp build Replay last.log    # vérifie le moteur (décalage d'un tour des sorties dans le journal)
 ```
 
 ## Outils de test CodinGame
 
-Les scripts `cgtest.sh` utilisent l'API publique de CodinGame. Ils lisent un jeton OAuth dans `~/.config/codingame/token`, qui n'est jamais versionné.
+Les scripts `cgtest.sh` utilisent l'API publique de CodinGame. Ils lisent un jeton OAuth dans `~/.config/codingame/token`, qui n'est jamais versionné. Le jeton s'obtient par le flux OAuth « device » décrit dans la [documentation pour agents](https://www.codingame.com/api/v1/docs/llms.txt). Les scripts ont aussi besoin de `jq`. L'API accepte au plus 20 parties de test par tranche de 5 minutes.
